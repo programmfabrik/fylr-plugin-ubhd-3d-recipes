@@ -83,11 +83,18 @@ async function main() {
 				consoleMessages.push(`[${message.type()}] ${message.text()}`)
 			}
 		})
+		page.on('requestfailed', (request) => {
+			console.error(`[model2preview] Request failed: ${request.url()} (${request.failure()?.errorText})`)
+		})
 		page.on('request', (request) => {
 			void handleRequest(request, {
 				assetRootDir,
 				html,
 				viewerAssets
+			}).catch((error) => {
+				pageErrors.push(error)
+				console.error(`[model2preview] Request failed: ${request.url()}: ${error.message}`)
+				void request.abort().catch(() => {})
 			})
 		})
 
@@ -276,19 +283,8 @@ async function handleRequest(request, context) {
 		return
 	}
 
-	if (url === `${VIEWER_VIRTUAL_BASE}${context.viewerAssets.bundleName}`) {
-		await respondWithFile(request, context.viewerAssets.bundlePath, 'text/javascript; charset=utf-8')
-		return
-	}
-
-	if (context.viewerAssets.stylesheetName && url === `${VIEWER_VIRTUAL_BASE}${context.viewerAssets.stylesheetName}`) {
-		await respondWithFile(request, context.viewerAssets.stylesheetPath, 'text/css; charset=utf-8')
-		return
-	}
-
-	// Vite emits extra chunk files (GLTFLoader.js, DRACOLoader.js, meshopt_decoder.module.js, corto.worker.js, ...) that get dynamically imported relative to the main bundle.
 	if (url.startsWith(VIEWER_VIRTUAL_BASE)) {
-		const relativePath = decodeURIComponent(url.slice(VIEWER_VIRTUAL_BASE.length))
+		const relativePath = decodeURIComponent(new URL(url).pathname.slice('/viewer/'.length))
 		const localPath = resolveWithinRoot(context.viewerAssets.assetDirectory, relativePath)
 		if (localPath && fs.existsSync(localPath)) {
 			await respondWithFile(request, localPath, inferMimeType(localPath))
@@ -462,12 +458,16 @@ async function resolveBrowserExecutablePath() {
 	return null
 }
 
-main().catch((error) => {
-	console.error(`[model2preview] ${error.message}`)
+if (require.main === module) {
+	main().catch((error) => {
+		console.error(`[model2preview] ${error.message}`)
 
-	if (error.stack) {
-		console.error(error.stack)
-	}
+		if (error.stack) {
+			console.error(error.stack)
+		}
 
-	process.exit(1)
-})
+		process.exit(1)
+	})
+}
+
+module.exports = { handleRequest, resolveViewerAssets }
