@@ -5,7 +5,7 @@ PACKAGE_STAGE_DIR = $(BUILD_DIR)/.package/$(PLUGIN_NAME)
 VIEWER_PLUGIN_DIR = ../fylr-plugin-ubhd-3d-viewer
 VIEWER_DIST_DIR = $(VIEWER_PLUGIN_DIR)/lib/ubhd-3d-viewer/dist
 SOURCE_VIEWER_DIST_DIR = src/server/recipe/viewer-dist
-RTI_DIST_DIR = $(VIEWER_PLUGIN_DIR)/src/webfrontend/rti-dist
+RTI_DIST_DIR = $(VIEWER_PLUGIN_DIR)/src/webfrontend/openlime-dist
 SOURCE_RTI_DIST_DIR = src/server/recipe/rti-dist
 
 copy_preview_viewer_assets:

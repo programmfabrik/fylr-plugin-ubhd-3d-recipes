@@ -207,7 +207,7 @@ async function resolveViewport(extractDir) {
 function resolveVendorDir() {
 	const candidates = [
 		path.resolve(__dirname, 'rti-dist', 'vendor'),
-		path.resolve(__dirname, '..', '..', '..', '..', 'fylr-plugin-ubhd-3d-viewer', 'src', 'webfrontend', 'rti-dist', 'vendor')
+		path.resolve(__dirname, '..', '..', '..', '..', 'fylr-plugin-ubhd-3d-viewer', 'src', 'webfrontend', 'openlime-dist', 'vendor')
 	]
 
 	const vendorDir = candidates.find((candidate) => fs.existsSync(path.join(candidate, 'openlime.min.js')))

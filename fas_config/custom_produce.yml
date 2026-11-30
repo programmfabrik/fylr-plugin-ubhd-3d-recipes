@@ -77,18 +77,6 @@ classes:
         standard: true
         watermark: false
       - displayname:
-          de-DE: RTI-Viewer (Relight)
-          en-US: RTI Viewer (Relight)
-        name: viewer_rti
-        group: derived
-        extensions:
-          - zip
-        rightsmanagement: true
-        zoomable: false
-        sourceversion: ''
-        standard: false
-        watermark: false
-      - displayname:
           de-DE: Preview (RTI)
           en-US: Preview (RTI)
         name: small_rti
@@ -100,16 +88,4 @@ classes:
         zoomable: false
         sourceversion: ''
         standard: true
-        watermark: false
-      - displayname:
-          de-DE: glTF-Bundle (entpackt)
-          en-US: glTF bundle (unpacked)
-        name: gltf
-        group: derived
-        extensions:
-          - zip
-        rightsmanagement: true
-        zoomable: false
-        sourceversion: ''
-        standard: false
         watermark: false
