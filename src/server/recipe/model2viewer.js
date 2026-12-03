@@ -51,18 +51,6 @@ async function main() {
     // Zielverzeichnis anlegen, falls es noch nicht existiert
     await fsp.mkdir(path.dirname(outputPath), { recursive: true })
 
-    // Fall 1: Nexus-Format (.nxs/.nxz) — ein Format für sehr große,
-    // hochaufgelöste 3D-Scans, das der Viewer in mehreren Detailstufen
-    // nachladen kann (Multiresolution-Streaming), ähnlich wie Kartendienste
-    // beim Hinein-/Herauszoomen nachladen. Solche Dateien liegen bereits
-    // fertig für den Viewer vor -> keine Konvertierung nötig, nur kopieren.
-    if (isNexusExtension(extension)) {
-        await fsp.copyFile(inputPath, outputPath)
-        await assertNonEmptyFile(outputPath, 'viewer model')
-        console.error(`[model2viewer] Forwarded Nexus viewer model ${normalizedSourceUrl || info?._source?.url || inputPath} -> ${outputPath}`)
-        return
-    }
-
     // Fall 2: Eingabe ist bereits GLB -> keine Formatumwandlung nötig,
     // nur noch auf Draco-Kompression prüfen (glb2draco.js ist das Skript,
     // das wir in einem vorherigen Beispiel besprochen haben).
@@ -114,17 +102,6 @@ async function main() {
         // egal ob die Konvertierung erfolgreich war oder ein Fehler auftrat
         await fsp.rm(tempRoot, { recursive: true, force: true })
     }
-}
-
-/**
- * Prüft anhand der Dateiendung, ob es sich um ein Nexus-Modell handelt.
- * Nexus-Modelle sind bereits für den Viewer optimiert und müssen nicht konvertiert werden.
- * 
- * @param {string} extension - Dateiendung (inkl. Punkt, z.B. ".nxs" oder ".nxz")
- * @returns {boolean} - true, wenn es sich um ein Nexus-Modell handelt, sonst false
- */
-function isNexusExtension(extension) {
-    return extension === '.nxs' || extension === '.nxz'
 }
 
 /**

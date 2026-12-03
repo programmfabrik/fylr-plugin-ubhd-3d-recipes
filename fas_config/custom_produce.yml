@@ -3,20 +3,10 @@ custommetadata:
     extensions:
       - glb
       - gltf
-      - obj
-      - nxs
-      - nxz
     includeversions: false
 
 classes:
-  vector3d:
-    uploadenabledextensions:
-      - glb
-      - gltf
-      - obj
-      - nxs
-      - nxz
-      - zip
+  3d:
     versions:
       - displayname:
           de-DE: Viewer-Modell
@@ -39,8 +29,8 @@ classes:
         name: viewer_nexus
         group: derived
         extensions:
+          - ply
           - nxs
-          - nxz
         rightsmanagement: true
         recipename: fylr-plugin-ubhd-3d-recipes:cookbook_ubhd_3d:model2viewer_nexus
         zoomable: false
@@ -50,7 +40,7 @@ classes:
       - displayname:
           de-DE: Preview
           en-US: Preview
-        name: small
+        name: ubhd_small
         group: preview
         extensions:
           - glb
@@ -68,14 +58,47 @@ classes:
         name: small_nexus
         group: preview
         extensions:
+          - ply
           - nxs
-          - nxz
         rightsmanagement: true
         recipename: fylr-plugin-ubhd-3d-recipes:cookbook_ubhd_3d:model2preview
         zoomable: false
         sourceversion: viewer_nexus
         standard: true
         watermark: false
+      - displayname:
+          de-DE: Preview (NXZ)
+          en-US: Preview (NXZ)
+        name: small_nxz
+        group: preview
+        extensions:
+          - nxz
+        rightsmanagement: true
+        recipename: fylr-plugin-ubhd-3d-recipes:cookbook_ubhd_3d:model2preview
+        zoomable: false
+        sourceversion: ''
+        standard: true
+        watermark: false
+      - displayname:
+          de-DE: Preview (Wasserzeichen)
+          en-US: Preview (watermark)
+        name: ubhd_preview_watermark
+        group: preview
+        extensions:
+          - glb
+          - obj
+        rightsmanagement: true
+        recipename: imageconverter:preview_pool_watermark
+        sourceversion: ubhd_small
+        params:
+          format: jpg
+          size: 512
+        standard: true
+        watermark: true
+  vector3d:
+    uploadenabledextensions:
+      - zip
+    versions:
       - displayname:
           de-DE: Preview (RTI)
           en-US: Preview (RTI)

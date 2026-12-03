@@ -35,6 +35,16 @@ async function main() {
     // Sicherstellen, dass die Eingabedatei existiert und lesbar ist
     ensureReadableFile(inputFile, 'input GLB')
 
+    const inputJson = await readGlbJson(inputFile)
+    await fsp.mkdir(path.dirname(outputFile), { recursive: true })
+    if (hasDracoCompression(inputJson)) {
+        if (path.resolve(inputFile) !== path.resolve(outputFile)) {
+            await fsp.copyFile(inputFile, outputFile)
+        }
+        console.error('[glb2draco] Preserved already Draco-compressed GLB without recompression')
+        return
+    }
+
     // Pfad zur gltf-transform CLI ermitteln
     const cliPath = path.resolve(__dirname, '..', '..', '..', 'node_modules', '@gltf-transform', 'cli', 'bin', 'cli.js')
     
@@ -42,11 +52,6 @@ async function main() {
     // invocation bedeutet, dass wir entweder direkt die CLI aufrufen 
     // oder node cli.js, je nachdem, was ausführbar ist.
     const invocation = await getCliInvocation(cliPath)
-
-    // Minimalen Größenvorteil für akzeptierte Draco-Ergebnisse ermitteln.
-    // z.B. 0.1 würde bedeuten: Kompression wird nur akzeptiert, wenn sie
-    // mindestens 10% kleiner ist als das Original.
-    const minimumSavingsRatio = getMinimumSavingsRatio()
 
     // Zielverzeichnis anlegen, falls es noch nicht existiert
     await fsp.mkdir(path.dirname(outputFile), { recursive: true })
@@ -57,8 +62,6 @@ async function main() {
     // Für Logging den Namen der Quelle bestimmen:
     // bevorzugt die übergebene URL, sonst aus den Metadaten, sonst der Dateipfad als Fallback
     const sourceName = sourceUrl || info?._source?.url || inputFile
-
-    // Kompression versuchen (ob bereits Draco-komprimiert wird durch extractMetadata.js geprüft)
 
     // Temporäres Verzeichnis anlegen, damit wir die komprimierte Version erst
     // testen können, bevor wir irgendetwas an der finalen Ausgabedatei ändern.
@@ -73,22 +76,11 @@ async function main() {
         const args = buildDracoArgs(path.resolve(inputFile), path.resolve(tempOutputFile))
         await runCommand(invocation.command, [...invocation.prefixArgs, ...args])
 
-        // Größe des komprimierten Ergebnisses ermitteln und mit dem Original vergleichen
-        const compressedStat = await fsp.stat(tempOutputFile)
-        const savingsRatio = inputStat.size > 0 ? (inputStat.size - compressedStat.size) / inputStat.size : 0
-
-        // Kompression nur übernehmen, wenn sie tatsächlich kleiner ist
-        // UND der Größenvorteil die Mindestschwelle erreicht.
-        // (Bei sehr kleinen oder schon optimierten Dateien kann Draco die Größe
-        // sogar erhöhen, deshalb die zusätzliche Prüfung.)
-        if (compressedStat.size < inputStat.size && savingsRatio >= minimumSavingsRatio) {
-            await fsp.copyFile(tempOutputFile, outputFile)
-            console.error(`[glb2draco] Accepted compressed output for ${sourceName}`)
-        } else {
-            // Kompression hat sich nicht gelohnt -> Original unverändert übernehmen
-            await fsp.copyFile(inputFile, outputFile)
-            console.error(`[glb2draco] Skipped compression for ${sourceName}, savings were not beneficial`)
+        if (!hasDracoCompression(await readGlbJson(tempOutputFile))) {
+            throw new Error('Draco compression produced a GLB without Draco-compressed geometry')
         }
+        await fsp.rename(tempOutputFile, outputFile)
+        console.error(`[glb2draco] Produced Draco-compressed output for ${sourceName}`)
     } finally {
         // Temporäres Verzeichnis in jedem Fall aufräumen, egal ob die Kompression
         // erfolgreich war oder ein Fehler geworfen wurde
@@ -172,21 +164,6 @@ function appendOption(args, flag, value) {
 }
 
 /**
- * Ermittelt den minimalen Größenvorteil, der für akzeptierte Draco-Kompressionen erforderlich ist.
- * 
- * @returns {number} - Minimaler Größenvorteil als Zahl zwischen 0 und 1 (z.B. 0.1 für 10%)
- */
-function getMinimumSavingsRatio() {
-    const value = Number(process.env.UBHD_GLB2DRACO_MIN_SAVINGS_RATIO ?? 0)
-
-    if (!Number.isFinite(value)) {
-        return 0
-    }
-
-    return Math.min(Math.max(value, 0), 1)
-}
-
-/**
  * Liest den JSON-Chunk einer GLB-Datei ein, um Metadaten zu extrahieren.
  * 
  * Hintergrund zu Binärparsing: GLB-Dateien bestehen aus einem Header und mehreren Chunks. 
@@ -237,6 +214,12 @@ async function readGlbJson(filePath) {
         // Ab Byte 12 beginnt der erste Chunk-Header:
         // Byte 12-15: Länge des Chunk-Inhalts in Byte
         const jsonChunkLength = header.readUInt32LE(12)
+        const fileStat = await fileHandle.stat()
+        if (header.readUInt32LE(8) !== fileStat.size ||
+            jsonChunkLength === 0 || jsonChunkLength % 4 !== 0 ||
+            jsonChunkLength > fileStat.size - 20) {
+            throw new Error(`Invalid GLB length or JSON chunk length for ${filePath}`)
+        }
 
         // Byte 16-19: Typ des Chunks. Der allererste Chunk in einer gültigen
         // GLB-Datei muss laut Spezifikation immer der JSON-Chunk sein.
@@ -279,25 +262,6 @@ function hasDracoCompression(json) {
         return false
     }
 
-    // Prüfung 1: extensionsUsed listet alle Extensions auf, die IRGENDWO
-    // in der Datei vorkommen (aber optional sein können, d.h. ein Viewer
-    // könnte sie auch ignorieren). Wenn Draco hier drinsteht, wird es benutzt.
-    if (json.extensionsUsed?.includes(DRACO_EXTENSION_NAME)) {
-        return true
-    }
-
-    // Prüfung 2: extensionsRequired listet Extensions, die ein Viewer
-    // UNBEDINGT verstehen muss, um die Datei korrekt darzustellen.
-    // Das ist eine strengere Variante von extensionsUsed, aber inhaltlich
-    // ebenfalls ein klares Zeichen für Draco-Nutzung.
-    if (json.extensionsRequired?.includes(DRACO_EXTENSION_NAME)) {
-        return true
-    }
-
-    // Prüfung 3: Fallback, falls die Listen oben aus irgendeinem Grund
-    // fehlen oder unvollständig sind. Wir schauen direkt in die Geometrie:
-    // jedes Mesh besteht aus einer oder mehreren "primitives" (Teilgeometrien),
-    // und genau dort setzt Draco-Kompression pro Primitive an.
     for (const mesh of json.meshes || []) {
         for (const primitive of mesh.primitives || []) {
             // Wenn diese Primitive einen Draco-Extension-Eintrag hat,
@@ -361,12 +325,11 @@ function runCommand(command, args) {
     })
 }
 
-main().catch((error) => {
-    console.error(`[glb2draco] ${error.message}`)
+module.exports = { readGlbJson, hasDracoCompression }
 
-    if (error.stack) {
-        console.error(error.stack)
-    }
-
-    process.exit(1)
-})
+if (require.main === module) {
+    main().catch((error) => {
+        console.error(`[glb2draco] ${error.stack || error.message}`)
+        process.exitCode = 1
+    })
+}

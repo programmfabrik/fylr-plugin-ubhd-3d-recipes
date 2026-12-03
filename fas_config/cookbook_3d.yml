@@ -5,9 +5,6 @@ recipes:
     extensions:
       - glb
       - gltf
-      - obj
-      - nxs
-      - nxz
     description: extract technical metadata from 3D models (Draco compression status)
     metadata:
       - file: "technical_metadata.json"
@@ -25,8 +22,8 @@ recipes:
                 file:
                   name: "technical_metadata.json"
   model2viewer:
-    class: vector3d
-    produceclass: vector3d
+    class: 3d
+    produceclass: 3d
     extensions:
       - glb
       - gltf
@@ -52,21 +49,21 @@ recipes:
                   url: "%_target.url%"
                   name: "model.glb"
   model2viewer_nexus:
-    class: vector3d
-    produceclass: vector3d
+    class: 3d
+    produceclass: 3d
     extensions:
+      - ply
       - nxs
-      - nxz
-    description: forward a Nexus model into the viewer nxz path
+    description: build Nexus from PLY and compress NXS into Corto NXZ
     execs:
       - match: {}
         service: node
-        timeoutSec: 0
+        timeoutSec: 7500
         extension: "nxz"
         commands:
           - prog: node
             args:
-              - "%_exec.pluginDir%/src/server/recipe/model2viewer.js"
+              - "%_exec.pluginDir%/src/server/recipe/model2nexus.js"
               - "%info.json%"
               - "%_source.url%"
               - type: file_in
@@ -78,8 +75,8 @@ recipes:
                   url: "%_target.url%"
                   name: "model.nxz"
   obj2glb:
-    class: vector3d
-    produceclass: vector3d
+    class: 3d
+    produceclass: 3d
     extensions:
       - obj
     description: convert obj to glb
@@ -103,8 +100,8 @@ recipes:
                   url: "%_target.url%"
                   name: "model.glb"
   gltf2glb:
-    class: vector3d
-    produceclass: vector3d
+    class: 3d
+    produceclass: 3d
     extensions:
       - gltf
     description: convert gltf to glb
@@ -128,8 +125,8 @@ recipes:
                   url: "%_target.url%"
                   name: "model.glb"
   glb2draco:
-    class: vector3d
-    produceclass: vector3d
+    class: 3d
+    produceclass: 3d
     extensions:
       - glb
     description: compress glb with Draco
@@ -161,7 +158,7 @@ recipes:
                   url: "%_target.url%"
                   name: "model.glb"
   model2preview:
-    class: vector3d
+    class: 3d
     produceclass: image
     extensions:
       - glb

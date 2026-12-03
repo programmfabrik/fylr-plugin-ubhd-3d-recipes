@@ -9,7 +9,7 @@ test('serves the bundled viewer and its dynamically imported modules', async (t)
 	const viewerAssets = resolveViewerAssets()
 	const context = { viewerAssets }
 
-	for (const name of [viewerAssets.bundleName, 'GLTFLoader.js', 'DRACOLoader.js', 'meshopt_decoder.module.js', viewerAssets.stylesheetName]) {
+	for (const name of [viewerAssets.bundleName, 'GLTFLoader.js', 'DRACOLoader.js', 'meshopt_decoder.module.js', 'corto.worker.js', viewerAssets.stylesheetName]) {
 		await t.test(name, async () => {
 			let response
 			await handleRequest({
@@ -25,6 +25,7 @@ test('serves the bundled viewer and its dynamically imported modules', async (t)
 				? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8')
 			assert.deepEqual(response.body, await fs.readFile(path.join(viewerAssets.assetDirectory, name)))
 		})
+
 	}
 })
 
@@ -62,4 +63,21 @@ test('serves HEAD requests without a body', async () => {
 	assert.equal(response.status, 200)
 	assert.equal(response.body, undefined)
 	assert.ok(Number(response.headers['Content-Length']) > 0)
+})
+
+test('serves Nexus streaming ranges as partial content', async (t) => {
+	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ubhd-range-test-'))
+	t.after(() => fs.rm(root, { recursive: true, force: true }))
+	await fs.writeFile(path.join(root, 'model.nxz'), Buffer.from([0, 1, 2, 3, 4]))
+	let response
+	await handleRequest({
+		url: () => 'https://ubhd-preview.local/asset/model.nxz',
+		method: () => 'GET',
+		headers: () => ({ range: 'bytes=1-3' }),
+		respond: async value => { response = value },
+		abort: async () => { assert.fail('Blocked Nexus range request') }
+	}, { assetRootDir: root, viewerAssets: {} })
+	assert.equal(response.status, 206)
+	assert.equal(response.headers['Content-Range'], 'bytes 1-3/5')
+	assert.deepEqual(response.body, Buffer.from([1, 2, 3]))
 })
