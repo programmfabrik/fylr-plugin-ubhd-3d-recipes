@@ -25,7 +25,6 @@ test('serves the bundled viewer and its dynamically imported modules', async (t)
 				? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8')
 			assert.deepEqual(response.body, await fs.readFile(path.join(viewerAssets.assetDirectory, name)))
 		})
-
 	}
 })
 
@@ -64,7 +63,6 @@ test('serves HEAD requests without a body', async () => {
 	assert.equal(response.body, undefined)
 	assert.ok(Number(response.headers['Content-Length']) > 0)
 })
-
 test('serves Nexus streaming ranges as partial content', async (t) => {
 	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ubhd-range-test-'))
 	t.after(() => fs.rm(root, { recursive: true, force: true }))
