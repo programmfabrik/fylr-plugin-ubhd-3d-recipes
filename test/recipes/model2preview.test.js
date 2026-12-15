@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
-const { handleRequest, resolveViewerAssets } = require('../src/server/recipe/model2preview')
+const { handleRequest, resolveViewerAssets } = require('../../src/server/recipe/model2preview')
 
 test('serves the bundled viewer and its dynamically imported modules', async (t) => {
 	const viewerAssets = resolveViewerAssets()

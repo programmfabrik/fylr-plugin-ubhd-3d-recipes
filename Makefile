@@ -1,92 +1,93 @@
-PLUGIN_NAME = fylr-plugin-ubhd-3d-recipes
-BUILD_DIR = build
-ZIP_NAME = $(PLUGIN_NAME).zip
-PACKAGE_STAGE_DIR = $(BUILD_DIR)/.package/$(PLUGIN_NAME)
-VIEWER_PLUGIN_DIR = ../fylr-plugin-ubhd-3d-viewer
-VIEWER_DIST_DIR = $(VIEWER_PLUGIN_DIR)/lib/ubhd-3d-viewer/dist
-SOURCE_VIEWER_DIST_DIR = src/server/recipe/viewer-dist
-RTI_DIST_DIR = $(VIEWER_PLUGIN_DIR)/src/webfrontend/openlime-dist
-SOURCE_RTI_DIST_DIR = src/server/recipe/rti-dist
+#
+# Build and package the UBHD 3D conversion recipes.
+# The standard build refreshes preview assets from the neighboring viewer
+# plugin; `build-prebuilt` uses the asset bundles committed in this repository.
+#
 
-copy_preview_viewer_assets:
-	@if [ ! -d "$(VIEWER_DIST_DIR)/assets" ]; then \
-		echo "Missing viewer dist at $(VIEWER_DIST_DIR). Run 'make -C $(VIEWER_PLUGIN_DIR) build' first." >&2; \
-		exit 1; \
-	fi
+# Package paths. The plugin directory is assembled first; ZIP creation adds
+# the release manifest in a separate temporary staging tree.
+PLUGIN := fylr-plugin-ubhd-3d-recipes
+BUILD := build
+PACKAGE := $(BUILD)/$(PLUGIN)
+PACKAGE_STAGE_ROOT := $(BUILD)/.package
+PACKAGE_STAGE := $(PACKAGE_STAGE_ROOT)/$(PLUGIN)
 
-sync_preview_viewer_assets: copy_preview_viewer_assets
-	rm -rf $(SOURCE_VIEWER_DIST_DIR)
-	mkdir -p $(SOURCE_VIEWER_DIST_DIR)
-	cp -r $(VIEWER_DIST_DIR)/assets $(SOURCE_VIEWER_DIST_DIR)/
-	if [ -d $(VIEWER_DIST_DIR)/draco ]; then cp -r $(VIEWER_DIST_DIR)/draco $(SOURCE_VIEWER_DIST_DIR)/; fi
+# The recipes use the viewer's built Three.js bundle for model previews and
+# the viewer's OpenLIME bundle for RTI previews.
+VIEWER_PLUGIN := ../fylr-plugin-ubhd-3d-viewer
+VIEWER_DIST := $(VIEWER_PLUGIN)/lib/ubhd-3d-viewer/dist
+VIEWER_SRC_DIST := src/server/recipe/viewer-dist
 
-copy_preview_rti_assets:
-	@if [ ! -f "$(RTI_DIST_DIR)/vendor/openlime.min.js" ]; then \
-		echo "Missing openlime bundle at $(RTI_DIST_DIR)/vendor. Run 'make -C $(VIEWER_PLUGIN_DIR) build' first." >&2; \
-		exit 1; \
-	fi
+RTI_DIST := $(VIEWER_PLUGIN)/src/webfrontend/openlime-dist
+RTI_SRC_DIST := src/server/recipe/rti-dist
 
-sync_preview_rti_assets: copy_preview_rti_assets
-	rm -rf $(SOURCE_RTI_DIST_DIR)
-	mkdir -p $(SOURCE_RTI_DIST_DIR)/vendor
-	cp $(RTI_DIST_DIR)/vendor/openlime.min.js $(SOURCE_RTI_DIST_DIR)/vendor/openlime.min.js
+# These targets are actions rather than files with matching names.
+.PHONY: all build build-prebuilt deps viewer-dist rti-dist stage zip zip-prebuilt package-zip clean
 
 all: build
 
-build: clean deps sync_preview_viewer_assets sync_preview_rti_assets
-	mkdir -p $(BUILD_DIR)/$(PLUGIN_NAME)
-	if [ -d src ]; then cp -r src $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	if [ -d l10n ]; then cp -r l10n $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	if [ -d fas_config ]; then cp -r fas_config $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	cp -r node_modules $(BUILD_DIR)/$(PLUGIN_NAME)/
-	if [ -f package.json ]; then cp package.json $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	if [ -f package-lock.json ]; then cp package-lock.json $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
+# Refresh both preview bundles from the neighboring viewer checkout, then
+# assemble the installable package. `clean` removes only the prior package.
+build: clean viewer-dist rti-dist
+	$(MAKE) stage
 
-# like build, but skips sync_preview_viewer_assets/sync_preview_rti_assets (which need the
-# sibling fylr-plugin-ubhd-3d-viewer checkout); uses the already-committed prebuilt
-# src/server/recipe/viewer-dist and rti-dist instead. Needed for CI, which only checks out this repo.
-build-prebuilt: clean deps
-	mkdir -p $(BUILD_DIR)/$(PLUGIN_NAME)
-	if [ -d src ]; then cp -r src $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	if [ -d l10n ]; then cp -r l10n $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	if [ -d fas_config ]; then cp -r fas_config $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	cp -r node_modules $(BUILD_DIR)/$(PLUGIN_NAME)/
-	if [ -f package.json ]; then cp package.json $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
-	if [ -f package-lock.json ]; then cp package-lock.json $(BUILD_DIR)/$(PLUGIN_NAME)/; fi
+# Assemble the package using the committed viewer and OpenLIME assets. This is
+# useful when the neighboring viewer checkout or its build dependencies are
+# unavailable, such as in a CI job that checks out only this plugin.
+build-prebuilt: clean
+	$(MAKE) stage
 
+# Install the exact dependency versions recorded in package-lock.json.
+# `stage` depends on this target so packaged recipes include their runtime deps.
 deps:
-	@if [ ! -f package.json ]; then \
-		echo "Missing package.json for recipe dependencies."; \
-		exit 1; \
-	fi
+	@test -f package.json || (echo "Missing package.json for recipe dependencies."; exit 1)
 	npm ci
 
-zip: clean deps sync_preview_viewer_assets sync_preview_rti_assets
-	mkdir -p $(PACKAGE_STAGE_DIR)
-	cp manifest.master.yml $(PACKAGE_STAGE_DIR)/manifest.yml
-	if [ -d src ]; then cp -r src $(PACKAGE_STAGE_DIR)/; fi
-	if [ -d l10n ]; then cp -r l10n $(PACKAGE_STAGE_DIR)/; fi
-	if [ -d fas_config ]; then cp -r fas_config $(PACKAGE_STAGE_DIR)/; fi
-	cp -r node_modules $(PACKAGE_STAGE_DIR)/
-	if [ -f package.json ]; then cp package.json $(PACKAGE_STAGE_DIR)/; fi
-	if [ -f package-lock.json ]; then cp package-lock.json $(PACKAGE_STAGE_DIR)/; fi
-	cd $(BUILD_DIR)/.package && zip ../$(ZIP_NAME) -r $(PLUGIN_NAME)
-	rm -rf $(BUILD_DIR)/.package
+# Replace the checked-in model-preview bundle with the output from the viewer
+# submodule. Draco decoder files are copied when that build provides them.
+viewer-dist:
+	@test -d $(VIEWER_DIST)/assets || (echo "Missing viewer dist at $(VIEWER_DIST). Run 'make -C $(VIEWER_PLUGIN) build' first." >&2; exit 1)
+	rm -rf $(VIEWER_SRC_DIST)
+	mkdir -p $(VIEWER_SRC_DIST)
+	cp -r $(VIEWER_DIST)/assets $(VIEWER_SRC_DIST)/
+	if [ -d $(VIEWER_DIST)/draco ]; then cp -r $(VIEWER_DIST)/draco $(VIEWER_SRC_DIST)/; fi
 
-# like zip, but skips sync_preview_viewer_assets/sync_preview_rti_assets (uses the
-# already-committed prebuilt src/server/recipe/viewer-dist and rti-dist). Needed for CI,
-# which only checks out this repo (no sibling fylr-plugin-ubhd-3d-viewer checkout).
-zip-prebuilt: clean deps
-	mkdir -p $(PACKAGE_STAGE_DIR)
-	cp manifest.master.yml $(PACKAGE_STAGE_DIR)/manifest.yml
-	if [ -d src ]; then cp -r src $(PACKAGE_STAGE_DIR)/; fi
-	if [ -d l10n ]; then cp -r l10n $(PACKAGE_STAGE_DIR)/; fi
-	if [ -d fas_config ]; then cp -r fas_config $(PACKAGE_STAGE_DIR)/; fi
-	cp -r node_modules $(PACKAGE_STAGE_DIR)/
-	if [ -f package.json ]; then cp package.json $(PACKAGE_STAGE_DIR)/; fi
-	if [ -f package-lock.json ]; then cp package-lock.json $(PACKAGE_STAGE_DIR)/; fi
-	cd $(BUILD_DIR)/.package && zip ../$(ZIP_NAME) -r $(PLUGIN_NAME)
-	rm -rf $(BUILD_DIR)/.package
+# Replace the RTI preview's OpenLIME bundle with the one staged by the viewer
+# plugin. The RTI page shell itself remains in this repository.
+rti-dist:
+	@test -f $(RTI_DIST)/vendor/openlime.min.js || (echo "Missing OpenLIME bundle at $(RTI_DIST)/vendor. Run 'make -C $(VIEWER_PLUGIN) build' first." >&2; exit 1)
+	rm -rf $(RTI_SRC_DIST)
+	mkdir -p $(RTI_SRC_DIST)/vendor
+	cp $(RTI_DIST)/vendor/openlime.min.js $(RTI_SRC_DIST)/vendor/
 
+# Assemble the deployable plugin directory from source, configuration,
+# localized strings, and runtime dependencies. The viewer bundles are copied
+# from their source-tree locations, whether refreshed or prebuilt.
+stage: deps
+	mkdir -p $(PACKAGE)
+	if [ -d src ]; then cp -r src $(PACKAGE)/; fi
+	if [ -d l10n ]; then cp -r l10n $(PACKAGE)/; fi
+	if [ -d fas_config ]; then cp -r fas_config $(PACKAGE)/; fi
+	cp -r node_modules $(PACKAGE)/
+	if [ -f package.json ]; then cp package.json $(PACKAGE)/; fi
+	if [ -f package-lock.json ]; then cp package-lock.json $(PACKAGE)/; fi
+
+# Select the matching build mode from the requested ZIP target, then package
+# its staged output. For example, `zip-prebuilt` invokes `build-prebuilt`.
+zip zip-prebuilt:
+	$(MAKE) $(patsubst zip%,build%,$@)
+	$(MAKE) package-zip
+
+# Add the release manifest, archive the plugin directory, and remove the
+# temporary ZIP staging tree. The staged build remains available in $(BUILD).
+package-zip:
+	mkdir -p $(PACKAGE_STAGE)
+	cp manifest.master.yml $(PACKAGE_STAGE)/manifest.yml
+	cp -r $(PACKAGE)/* $(PACKAGE_STAGE)/
+	cd $(PACKAGE_STAGE_ROOT) && zip -r ../$(PLUGIN).zip $(PLUGIN)
+	rm -rf $(PACKAGE_STAGE_ROOT)
+
+# Remove generated package output only. Checked-in or synchronized preview
+# bundles under `src/server/recipe` are intentionally preserved.
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD)

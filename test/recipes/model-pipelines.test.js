@@ -5,11 +5,11 @@ const path = require('node:path')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { test } = require('node:test')
-const { readGlbJson, hasDracoCompression } = require('../src/server/recipe/glb2draco')
-const { readNexusHeader, resolveTool } = require('../src/server/recipe/model2nexus')
+const { readGlbJson, hasDracoCompression } = require('../../src/server/recipe/glb2draco')
+const { readNexusHeader, resolveTool } = require('../../src/server/recipe/model2nexus')
 
 const execute = promisify(execFile)
-const recipes = path.resolve(__dirname, '../src/server/recipe')
+const recipes = path.resolve(__dirname, '../../src/server/recipe')
 
 async function temporary(t) {
 	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ubhd-pipeline-test-'))
